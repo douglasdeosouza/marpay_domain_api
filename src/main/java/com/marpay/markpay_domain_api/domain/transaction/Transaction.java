@@ -2,6 +2,7 @@ package com.marpay.markpay_domain_api.domain.transaction;
 
 import com.marpay.markpay_domain_api.domain.account.Account;
 import com.marpay.markpay_domain_api.domain.creditcard.CreditCard;
+import com.marpay.markpay_domain_api.domain.user.User;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -31,11 +32,16 @@ public class Transaction {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "account_id")
-    private Account account; // A transaction can belong to an account
+    private Account account;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "credit_card_id")
-    private CreditCard creditCard; // OR a credit card
+    private CreditCard creditCard;
+
+    // Denormalized field for read optimization
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
 
     public Transaction(TransactionForm form) {
         this.description = form.getDescription();

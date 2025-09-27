@@ -45,6 +45,7 @@ public class TransactionService {
         validateTransactionForm(form);
 
         Transaction transaction = new Transaction(form);
+        transaction.setUser(user); // Set the denormalized user field
 
         if (form.getAccountId() != null) {
             Account account = getAccountAndCheckOwnership(form.getAccountId(), user);
@@ -76,37 +77,31 @@ public class TransactionService {
     }
 
     public TransactionResponseDTO findById(Long id) {
-        Transaction transaction = getTransactionByIdAndCheckOwnership(id);
-        return new TransactionResponseDTO(transaction);
+        return new TransactionResponseDTO(getTransactionByIdAndCheckOwnership(id));
     }
 
     @Transactional
     public TransactionResponseDTO update(Long id, TransactionForm form) {
         Transaction transaction = getTransactionByIdAndCheckOwnership(id);
 
+        // Revert old balance/invoice value
         if (transaction.getAccount() != null) {
-            Account account = transaction.getAccount();
-            revertBalance(account, transaction.getValue(), transaction.getType());
-            accountRepository.save(account);
+            revertBalance(transaction.getAccount(), transaction.getValue(), transaction.getType());
         } else if (transaction.getCreditCard() != null) {
-            CreditCard creditCard = transaction.getCreditCard();
-            revertInvoice(creditCard, transaction.getValue());
-            creditCardRepository.save(creditCard);
+            revertInvoice(transaction.getCreditCard(), transaction.getValue());
         }
 
+        // Update transaction fields
         transaction.setDescription(form.getDescription());
         transaction.setValue(form.getValue());
         transaction.setDate(form.getDate());
         transaction.setType(form.getType());
 
+        // Apply new balance/invoice value
         if (transaction.getAccount() != null) {
-            Account account = transaction.getAccount();
-            updateBalance(account, transaction.getValue(), transaction.getType());
-            accountRepository.save(account);
+            updateBalance(transaction.getAccount(), transaction.getValue(), transaction.getType());
         } else if (transaction.getCreditCard() != null) {
-            CreditCard creditCard = transaction.getCreditCard();
-            updateInvoice(creditCard, transaction.getValue());
-            creditCardRepository.save(creditCard);
+            updateInvoice(transaction.getCreditCard(), transaction.getValue());
         }
 
         Transaction updatedTransaction = transactionRepository.save(transaction);
@@ -118,13 +113,9 @@ public class TransactionService {
         Transaction transaction = getTransactionByIdAndCheckOwnership(id);
 
         if (transaction.getAccount() != null) {
-            Account account = transaction.getAccount();
-            revertBalance(account, transaction.getValue(), transaction.getType());
-            accountRepository.save(account);
+            revertBalance(transaction.getAccount(), transaction.getValue(), transaction.getType());
         } else if (transaction.getCreditCard() != null) {
-            CreditCard creditCard = transaction.getCreditCard();
-            revertInvoice(creditCard, transaction.getValue());
-            creditCardRepository.save(creditCard);
+            revertInvoice(transaction.getCreditCard(), transaction.getValue());
         }
 
         transactionRepository.delete(transaction);
@@ -157,14 +148,7 @@ public class TransactionService {
     }
 
     private void checkTransactionOwnership(Transaction transaction, User user) {
-        boolean owned = false;
-        if (transaction.getAccount() != null && transaction.getAccount().getUser().getUserId().equals(user.getUserId())) {
-            owned = true;
-        }
-        if (!owned && transaction.getCreditCard() != null && transaction.getCreditCard().getUser().getUserId().equals(user.getUserId())) {
-            owned = true;
-        }
-        if (!owned) {
+        if (transaction.getUser() == null || !transaction.getUser().getUserId().equals(user.getUserId())) {
             throw new AccessDeniedException("Access denied. You do not own this transaction.");
         }
     }

@@ -33,6 +33,8 @@ public class User implements UserDetails {
     @Column(unique = true, nullable = false)
     private String email;
 
+    private LocalDate dateOfBirth;
+
     @Enumerated(EnumType.STRING)
     private SubscriptionType subscriptionType;
 
@@ -53,6 +55,7 @@ public class User implements UserDetails {
     public User(UserForm form) {
         this.password = form.getPassword();
         this.email = form.getEmail();
+        this.dateOfBirth = form.getDateOfBirth(); // Added this line
         this.subscriptionType = SubscriptionType.FREE; // Default to FREE plan on creation
     }
 
