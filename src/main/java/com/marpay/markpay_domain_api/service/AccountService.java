@@ -7,7 +7,7 @@ import com.marpay.markpay_domain_api.domain.user.SubscriptionType;
 import com.marpay.markpay_domain_api.domain.user.User;
 import com.marpay.markpay_domain_api.exception.SubscriptionPlanException;
 import com.marpay.markpay_domain_api.repository.AccountRepository;
-import com.marpay.markpay_domain_api.repository.UserRepository; // Import UserRepository
+import com.marpay.markpay_domain_api.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountService {
 
     private final AccountRepository accountRepository;
-    private final UserRepository userRepository; // Add UserRepository
+    private final UserRepository userRepository;
 
     public AccountService(AccountRepository accountRepository, UserRepository userRepository) {
         this.accountRepository = accountRepository;
@@ -41,12 +41,11 @@ public class AccountService {
         User authenticatedUser = getAuthenticatedUser();
 
         if (authenticatedUser.getSubscriptionType() == SubscriptionType.FREE) {
-            if (accountRepository.countByUser(authenticatedUser) >= 1) {
-                throw new SubscriptionPlanException("Free plan users can only register one account. Upgrade to a premium plan to add more.");
+            if (accountRepository.countByUser(authenticatedUser) >= 2) { // Changed limit from 1 to 2
+                throw new SubscriptionPlanException("Free plan users can only register up to two accounts. Upgrade to a premium plan to add more.");
             }
         }
 
-        // Fetch a managed instance of the User entity
         User managedUser = userRepository.findById(authenticatedUser.getUserId())
                 .orElseThrow(() -> new EntityNotFoundException("Authenticated user not found in database"));
 
