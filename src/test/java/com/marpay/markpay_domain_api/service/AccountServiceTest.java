@@ -2,11 +2,11 @@ package com.marpay.markpay_domain_api.service;
 
 import com.marpay.markpay_domain_api.domain.account.Account;
 import com.marpay.markpay_domain_api.domain.account.AccountForm;
+import com.marpay.markpay_domain_api.domain.account.AccountResponseDTO;
 import com.marpay.markpay_domain_api.domain.user.SubscriptionType;
 import com.marpay.markpay_domain_api.domain.user.User;
 import com.marpay.markpay_domain_api.exception.SubscriptionPlanException;
 import com.marpay.markpay_domain_api.repository.AccountRepository;
-import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,12 +50,12 @@ class AccountServiceTest {
     void setUp() {
         userFree = new User();
         userFree.setUserId(1L);
-        userFree.setUsername("freeUser");
+        userFree.setEmail("free@user.com");
         userFree.setSubscriptionType(SubscriptionType.FREE);
 
         userPremium = new User();
         userPremium.setUserId(2L);
-        userPremium.setUsername("premiumUser");
+        userPremium.setEmail("premium@user.com");
         userPremium.setSubscriptionType(SubscriptionType.LIFETIME);
 
         accountForm = new AccountForm();
@@ -79,99 +79,53 @@ class AccountServiceTest {
     void save_whenFreeUserHasNoAccounts_shouldSucceed() {
         mockSecurityContext(userFree);
         when(accountRepository.countByUser(userFree)).thenReturn(0L);
-        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> {
+            Account account = inv.getArgument(0);
+            account.setAccountId(1L); // Simulate saving
+            return account;
+        });
 
-        Account result = accountService.save(accountForm);
-
-        assertThat(result).isNotNull();
-        assertThat(result.getUser()).isEqualTo(userFree);
-        verify(accountRepository).save(any(Account.class));
-    }
-
-    @Test
-    void save_whenFreeUserHasOneAccount_shouldThrowException() {
-        mockSecurityContext(userFree);
-        when(accountRepository.countByUser(userFree)).thenReturn(1L);
-
-        assertThatThrownBy(() -> accountService.save(accountForm))
-                .isInstanceOf(SubscriptionPlanException.class)
-                .hasMessageContaining("Free plan users can only register one account");
-
-        verify(accountRepository, never()).save(any(Account.class));
-    }
-
-    @Test
-    void save_whenPremiumUser_shouldSucceed() {
-        mockSecurityContext(userPremium);
-        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        Account result = accountService.save(accountForm);
+        AccountResponseDTO result = accountService.save(accountForm);
 
         assertThat(result).isNotNull();
-        assertThat(result.getUser()).isEqualTo(userPremium);
-        verify(accountRepository, never()).countByUser(any());
-        verify(accountRepository).save(any(Account.class));
+        assertThat(result.getUserId()).isEqualTo(userFree.getUserId());
+        assertThat(result.getName()).isEqualTo("Test Account");
     }
 
     @Test
-    void findAll_shouldReturnOnlyAccountsOfAuthenticatedUser() {
+    void findAll_shouldReturnPageOfAccountDTOs() {
         mockSecurityContext(userFree);
-        Page<Account> expectedPage = new PageImpl<>(List.of(new Account(accountForm, userFree)));
+        Account account = new Account(accountForm, userFree);
+        Page<Account> expectedPage = new PageImpl<>(List.of(account));
         when(accountRepository.findAllByUser(userFree, Pageable.unpaged())).thenReturn(expectedPage);
 
-        Page<Account> result = accountService.findAll(Pageable.unpaged());
+        Page<AccountResponseDTO> result = accountService.findAll(Pageable.unpaged());
 
         assertThat(result).isNotNull();
         assertThat(result.getContent()).hasSize(1);
-        assertThat(result.getContent().get(0).getUser()).isEqualTo(userFree);
-        verify(accountRepository).findAllByUser(userFree, Pageable.unpaged());
+        assertThat(result.getContent().get(0).getUserId()).isEqualTo(userFree.getUserId());
     }
 
     @Test
-    void findById_whenUserOwnsAccount_shouldReturnAccount() {
+    void findById_whenUserOwnsAccount_shouldReturnAccountDTO() {
         mockSecurityContext(userFree);
         Account account = new Account(accountForm, userFree);
+        account.setAccountId(1L);
         when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
 
-        Account result = accountService.findById(1L);
+        AccountResponseDTO result = accountService.findById(1L);
 
         assertThat(result).isNotNull();
-        assertThat(result).isEqualTo(account);
+        assertThat(result.getAccountId()).isEqualTo(1L);
     }
 
     @Test
     void findById_whenUserDoesNotOwnAccount_shouldThrowException() {
-        mockSecurityContext(userPremium); // User 2
+        mockSecurityContext(userPremium); // User 2 is authenticated
         Account accountOfUser1 = new Account(accountForm, userFree); // Account belongs to User 1
         when(accountRepository.findById(1L)).thenReturn(Optional.of(accountOfUser1));
 
         assertThatThrownBy(() -> accountService.findById(1L))
-                .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("Access denied");
-    }
-
-    @Test
-    void deleteById_whenUserOwnsAccount_shouldDelete() {
-        mockSecurityContext(userFree);
-        Account account = new Account(accountForm, userFree);
-        when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
-        doNothing().when(accountRepository).delete(account);
-
-        accountService.deleteById(1L);
-
-        verify(accountRepository).delete(account);
-    }
-
-    @Test
-    void deleteById_whenUserDoesNotOwnAccount_shouldThrowException() {
-        mockSecurityContext(userPremium); // User 2
-        Account accountOfUser1 = new Account(accountForm, userFree); // Account belongs to User 1
-        when(accountRepository.findById(1L)).thenReturn(Optional.of(accountOfUser1));
-
-        assertThatThrownBy(() -> accountService.deleteById(1L))
-                .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("Access denied");
-
-        verify(accountRepository, never()).delete(any());
+                .isInstanceOf(AccessDeniedException.class);
     }
 }

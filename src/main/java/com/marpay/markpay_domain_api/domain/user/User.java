@@ -18,7 +18,7 @@ import java.util.Collection;
 import java.util.List;
 
 @Entity
-@Table(name = "users")
+@Table(name = "user")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -55,7 +55,7 @@ public class User implements UserDetails {
     public User(UserForm form) {
         this.password = form.getPassword();
         this.email = form.getEmail();
-        this.dateOfBirth = form.getDateOfBirth(); // Added this line
+        this.dateOfBirth = form.getDateOfBirth();
         this.subscriptionType = SubscriptionType.FREE; // Default to FREE plan on creation
     }
 

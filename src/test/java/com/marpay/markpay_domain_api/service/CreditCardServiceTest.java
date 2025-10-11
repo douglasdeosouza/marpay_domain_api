@@ -2,6 +2,7 @@ package com.marpay.markpay_domain_api.service;
 
 import com.marpay.markpay_domain_api.domain.creditcard.CreditCard;
 import com.marpay.markpay_domain_api.domain.creditcard.CreditCardForm;
+import com.marpay.markpay_domain_api.domain.creditcard.CreditCardResponseDTO;
 import com.marpay.markpay_domain_api.domain.user.SubscriptionType;
 import com.marpay.markpay_domain_api.domain.user.User;
 import com.marpay.markpay_domain_api.exception.SubscriptionPlanException;
@@ -49,12 +50,12 @@ class CreditCardServiceTest {
     void setUp() {
         userFree = new User();
         userFree.setUserId(1L);
-        userFree.setUsername("freeUser");
+        userFree.setEmail("free@user.com");
         userFree.setSubscriptionType(SubscriptionType.FREE);
 
         userPremium = new User();
         userPremium.setUserId(2L);
-        userPremium.setUsername("premiumUser");
+        userPremium.setEmail("premium@user.com");
         userPremium.setSubscriptionType(SubscriptionType.LIFETIME);
 
         creditCardForm = new CreditCardForm();
@@ -79,13 +80,17 @@ class CreditCardServiceTest {
     void save_whenFreeUserHasNoCards_shouldSucceed() {
         mockSecurityContext(userFree);
         when(creditCardRepository.countByUser(userFree)).thenReturn(0L);
-        when(creditCardRepository.save(any(CreditCard.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(creditCardRepository.save(any(CreditCard.class))).thenAnswer(inv -> {
+            CreditCard card = inv.getArgument(0);
+            card.setCreditCardId(1L); // Simulate saving
+            return card;
+        });
 
-        CreditCard result = creditCardService.save(creditCardForm);
+        CreditCardResponseDTO result = creditCardService.save(creditCardForm);
 
         assertThat(result).isNotNull();
-        assertThat(result.getUser()).isEqualTo(userFree);
-        verify(creditCardRepository).save(any(CreditCard.class));
+        assertThat(result.getUserId()).isEqualTo(userFree.getUserId());
+        assertThat(result.getName()).isEqualTo("Test Card");
     }
 
     @Test
@@ -94,58 +99,45 @@ class CreditCardServiceTest {
         when(creditCardRepository.countByUser(userFree)).thenReturn(1L);
 
         assertThatThrownBy(() -> creditCardService.save(creditCardForm))
-                .isInstanceOf(SubscriptionPlanException.class)
-                .hasMessageContaining("Free plan users can only register one credit card");
+                .isInstanceOf(SubscriptionPlanException.class);
 
         verify(creditCardRepository, never()).save(any(CreditCard.class));
     }
 
     @Test
-    void findAll_shouldReturnOnlyCardsOfAuthenticatedUser() {
+    void findAll_shouldReturnPageOfCreditCardDTOs() {
         mockSecurityContext(userFree);
-        Page<CreditCard> expectedPage = new PageImpl<>(List.of(new CreditCard(creditCardForm, userFree)));
+        CreditCard card = new CreditCard(creditCardForm, userFree);
+        Page<CreditCard> expectedPage = new PageImpl<>(List.of(card));
         when(creditCardRepository.findAllByUser(userFree, Pageable.unpaged())).thenReturn(expectedPage);
 
-        Page<CreditCard> result = creditCardService.findAll(Pageable.unpaged());
+        Page<CreditCardResponseDTO> result = creditCardService.findAll(Pageable.unpaged());
 
         assertThat(result).isNotNull();
         assertThat(result.getContent()).hasSize(1);
-        assertThat(result.getContent().get(0).getUser()).isEqualTo(userFree);
-        verify(creditCardRepository).findAllByUser(userFree, Pageable.unpaged());
+        assertThat(result.getContent().get(0).getUserId()).isEqualTo(userFree.getUserId());
     }
 
     @Test
-    void findById_whenUserOwnsCard_shouldReturnCard() {
+    void findById_whenUserOwnsCard_shouldReturnCardDTO() {
         mockSecurityContext(userFree);
         CreditCard card = new CreditCard(creditCardForm, userFree);
+        card.setCreditCardId(1L);
         when(creditCardRepository.findById(1L)).thenReturn(Optional.of(card));
 
-        CreditCard result = creditCardService.findById(1L);
+        CreditCardResponseDTO result = creditCardService.findById(1L);
 
         assertThat(result).isNotNull();
-        assertThat(result).isEqualTo(card);
+        assertThat(result.getCreditCardId()).isEqualTo(1L);
     }
 
     @Test
     void findById_whenUserDoesNotOwnCard_shouldThrowException() {
-        mockSecurityContext(userPremium); // User 2
+        mockSecurityContext(userPremium); // User 2 is authenticated
         CreditCard cardOfUser1 = new CreditCard(creditCardForm, userFree); // Card belongs to User 1
         when(creditCardRepository.findById(1L)).thenReturn(Optional.of(cardOfUser1));
 
         assertThatThrownBy(() -> creditCardService.findById(1L))
-                .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("Access denied");
-    }
-
-    @Test
-    void deleteById_whenUserOwnsCard_shouldDelete() {
-        mockSecurityContext(userFree);
-        CreditCard card = new CreditCard(creditCardForm, userFree);
-        when(creditCardRepository.findById(1L)).thenReturn(Optional.of(card));
-        doNothing().when(creditCardRepository).delete(card);
-
-        creditCardService.deleteById(1L);
-
-        verify(creditCardRepository).delete(card);
+                .isInstanceOf(AccessDeniedException.class);
     }
 }

@@ -11,6 +11,5 @@ public class CreditCardForm {
     private String number;
     private String expiryMonth;
     private String expiryYear;
-    private Long userId;
     private BigDecimal initialInvoiceValue;
 }

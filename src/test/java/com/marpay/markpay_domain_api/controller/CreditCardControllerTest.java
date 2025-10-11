@@ -1,9 +1,8 @@
 package com.marpay.markpay_domain_api.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.marpay.markpay_domain_api.domain.creditcard.CreditCard;
 import com.marpay.markpay_domain_api.domain.creditcard.CreditCardForm;
-import com.marpay.markpay_domain_api.domain.user.User;
+import com.marpay.markpay_domain_api.domain.creditcard.CreditCardResponseDTO;
 import com.marpay.markpay_domain_api.service.CreditCardService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,7 +32,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CreditCardControllerTest {
 
     private MockMvc mockMvc;
-
     private ObjectMapper objectMapper;
 
     @Mock
@@ -42,48 +40,46 @@ class CreditCardControllerTest {
     @InjectMocks
     private CreditCardController creditCardController;
 
-    private CreditCard creditCard;
+    private CreditCardResponseDTO creditCardResponseDTO;
     private CreditCardForm creditCardForm;
-    private User user;
 
     @BeforeEach
     void setUp() {
+        this.objectMapper = new ObjectMapper();
         this.mockMvc = MockMvcBuilders.standaloneSetup(creditCardController)
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .build();
-        this.objectMapper = new ObjectMapper();
-
-        user = new User();
-        user.setUserId(1L);
 
         creditCardForm = new CreditCardForm();
         creditCardForm.setName("Test Card");
         creditCardForm.setNumber("1234-5678-9012-3456");
-        creditCardForm.setExpiryMonth("12");
-        creditCardForm.setExpiryYear("2025");
         creditCardForm.setInitialInvoiceValue(new BigDecimal("500.00"));
-        creditCardForm.setUserId(1L);
 
-        creditCard = new CreditCard(creditCardForm, user);
-        creditCard.setCreditCardId(1L);
+        // Mock DTO response
+        creditCardResponseDTO = new CreditCardResponseDTO(null); // Assuming constructor handles null for setup
+        creditCardResponseDTO.setCreditCardId(1L);
+        creditCardResponseDTO.setName("Test Card");
+        creditCardResponseDTO.setCurrentInvoiceValue(new BigDecimal("500.00"));
+        creditCardResponseDTO.setUserId(1L);
     }
 
     @Test
-    void create_shouldReturnCreatedCreditCard() throws Exception {
-        when(creditCardService.save(any(CreditCardForm.class))).thenReturn(creditCard);
+    void create_shouldReturnCreatedCreditCardDTO() throws Exception {
+        when(creditCardService.save(any(CreditCardForm.class))).thenReturn(creditCardResponseDTO);
 
         mockMvc.perform(post("/credit-cards")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(creditCardForm)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.creditCardId").value(1L))
-                .andExpect(jsonPath("$.name").value("Test Card"));
+                .andExpect(jsonPath("$.name").value("Test Card"))
+                .andExpect(jsonPath("$.currentInvoiceValue").value(500.00));
     }
 
     @Test
-    void list_shouldReturnPageOfCreditCards() throws Exception {
-        Page<CreditCard> creditCardPage = new PageImpl<>(List.of(creditCard)); // Corrected line
-        when(creditCardService.findAll(any())).thenReturn(creditCardPage);
+    void list_shouldReturnPageOfCreditCardDTOs() throws Exception {
+        Page<CreditCardResponseDTO> cardPage = new PageImpl<>(List.of(creditCardResponseDTO));
+        when(creditCardService.findAll(any())).thenReturn(cardPage);
 
         mockMvc.perform(get("/credit-cards"))
                 .andExpect(status().isOk())
@@ -92,8 +88,8 @@ class CreditCardControllerTest {
     }
 
     @Test
-    void getById_shouldReturnCreditCard() throws Exception {
-        when(creditCardService.findById(1L)).thenReturn(creditCard);
+    void getById_shouldReturnCreditCardDTO() throws Exception {
+        when(creditCardService.findById(1L)).thenReturn(creditCardResponseDTO);
 
         mockMvc.perform(get("/credit-cards/1"))
                 .andExpect(status().isOk())
@@ -102,8 +98,8 @@ class CreditCardControllerTest {
     }
 
     @Test
-    void update_shouldReturnUpdatedCreditCard() throws Exception {
-        when(creditCardService.update(eq(1L), any(CreditCardForm.class))).thenReturn(creditCard);
+    void update_shouldReturnUpdatedCreditCardDTO() throws Exception {
+        when(creditCardService.update(eq(1L), any(CreditCardForm.class))).thenReturn(creditCardResponseDTO);
 
         mockMvc.perform(put("/credit-cards/1")
                         .contentType(MediaType.APPLICATION_JSON)

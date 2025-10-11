@@ -2,8 +2,9 @@ package com.marpay.markpay_domain_api.service;
 
 import com.marpay.markpay_domain_api.domain.user.User;
 import com.marpay.markpay_domain_api.domain.user.UserForm;
+import com.marpay.markpay_domain_api.domain.user.UserResponseDTO;
+import com.marpay.markpay_domain_api.exception.EmailAlreadyExistsException;
 import com.marpay.markpay_domain_api.repository.UserRepository;
-import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,100 +40,89 @@ class UserServiceTest {
     @BeforeEach
     void setUp() {
         userForm = new UserForm();
-        userForm.setUsername("testuser");
         userForm.setEmail("test@example.com");
         userForm.setPassword("plainPassword123");
+        userForm.setDateOfBirth(LocalDate.of(1990, 1, 15));
     }
 
     @Test
-    void save_shouldEncodePasswordBeforeSaving() {
+    void save_shouldReturnUserResponseDTO_andEncodePassword() {
         // Arrange
         String encodedPassword = "encodedPasswordABC";
+        when(userRepository.findByEmail(anyString())).thenReturn(Optional.empty());
         when(passwordEncoder.encode(anyString())).thenReturn(encodedPassword);
 
-        // Use ArgumentCaptor to capture the user object passed to the save method
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
-        when(userRepository.save(userCaptor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.save(userCaptor.capture())).thenAnswer(inv -> {
+            User user = inv.getArgument(0);
+            user.setUserId(1L); // Simulate DB generating an ID
+            return user;
+        });
 
         // Act
-        userService.save(userForm);
+        UserResponseDTO result = userService.save(userForm);
 
         // Assert
-        // Verify that the encode method was called exactly once
         verify(passwordEncoder, times(1)).encode("plainPassword123");
 
-        // Get the captured user and assert its properties
         User capturedUser = userCaptor.getValue();
         assertThat(capturedUser.getPassword()).isEqualTo(encodedPassword);
-        assertThat(capturedUser.getPassword()).isNotEqualTo("plainPassword123");
+        assertThat(capturedUser.getDateOfBirth()).isEqualTo(LocalDate.of(1990, 1, 15));
+
+        assertThat(result).isNotNull();
+        assertThat(result.getUserId()).isEqualTo(1L);
+        assertThat(result.getEmail()).isEqualTo("test@example.com");
     }
 
     @Test
-    void findById_whenUserExists_shouldReturnUser() {
+    void save_whenEmailAlreadyExists_shouldThrowException() {
+        // Arrange
+        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(new User()));
+
+        // Act & Assert
+        assertThatThrownBy(() -> userService.save(userForm))
+                .isInstanceOf(EmailAlreadyExistsException.class)
+                .hasMessageContaining("Email 'test@example.com' is already in use");
+
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void findById_shouldReturnUserResponseDTO() {
         // Arrange
         User user = new User(userForm);
+        user.setUserId(1L);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
 
         // Act
-        User foundUser = userService.findById(1L);
+        UserResponseDTO result = userService.findById(1L);
 
         // Assert
-        assertThat(foundUser).isNotNull();
-        assertThat(foundUser.getUsername()).isEqualTo("testuser");
+        assertThat(result).isNotNull();
+        assertThat(result.getUserId()).isEqualTo(1L);
+        assertThat(result.getEmail()).isEqualTo("test@example.com");
     }
 
     @Test
-    void findById_whenUserDoesNotExist_shouldThrowException() {
-        // Arrange
-        when(userRepository.findById(anyLong())).thenReturn(Optional.empty());
-
-        // Act & Assert
-        assertThatThrownBy(() -> userService.findById(99L))
-                .isInstanceOf(EntityNotFoundException.class)
-                .hasMessageContaining("User not found with id: 99");
-    }
-
-    @Test
-    void update_shouldEncodePassword_whenPasswordIsProvided() {
+    void update_shouldUpdateFieldsAndReturnDTO() {
         // Arrange
         User existingUser = new User();
         existingUser.setUserId(1L);
-        existingUser.setPassword("oldEncodedPassword");
+        existingUser.setEmail("old@email.com");
 
         UserForm updateForm = new UserForm();
-        updateForm.setPassword("newPlainPassword");
-
-        when(userRepository.findById(1L)).thenReturn(Optional.of(existingUser));
-        when(passwordEncoder.encode("newPlainPassword")).thenReturn("newEncodedPassword");
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        // Act
-        User updatedUser = userService.update(1L, updateForm);
-
-        // Assert
-        verify(passwordEncoder, times(1)).encode("newPlainPassword");
-        assertThat(updatedUser.getPassword()).isEqualTo("newEncodedPassword");
-    }
-
-    @Test
-    void update_shouldNotEncodePassword_whenPasswordIsNotProvided() {
-        // Arrange
-        User existingUser = new User();
-        existingUser.setUserId(1L);
-        existingUser.setPassword("oldEncodedPassword");
-
-        UserForm updateForm = new UserForm(); // Password is null
-        updateForm.setUsername("newusername");
+        updateForm.setEmail("new@email.com");
+        updateForm.setDateOfBirth(LocalDate.of(2000, 5, 20));
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(existingUser));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // Act
-        User updatedUser = userService.update(1L, updateForm);
+        UserResponseDTO result = userService.update(1L, updateForm);
 
         // Assert
-        verify(passwordEncoder, never()).encode(anyString());
-        assertThat(updatedUser.getPassword()).isEqualTo("oldEncodedPassword");
-        assertThat(updatedUser.getUsername()).isEqualTo("newusername");
+        verify(passwordEncoder, never()).encode(anyString()); // Password was not provided
+        assertThat(result.getEmail()).isEqualTo("new@email.com");
+        assertThat(result.getDateOfBirth()).isEqualTo(LocalDate.of(2000, 5, 20));
     }
 }

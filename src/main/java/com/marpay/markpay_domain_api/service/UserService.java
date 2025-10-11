@@ -40,13 +40,11 @@ public class UserService {
         return userRepository.findAll(pageable).map(UserResponseDTO::new);
     }
 
-    // This private method returns the entity for internal use (e.g., in update)
     private User getUserById(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("User not found with id: " + id));
     }
 
-    // This public method returns the DTO for external use (e.g., in the controller)
     public UserResponseDTO findById(Long id) {
         User user = getUserById(id);
         return new UserResponseDTO(user);
@@ -68,6 +66,11 @@ public class UserService {
         if (form.getPassword() != null && !form.getPassword().isEmpty()) {
             user.setPassword(passwordEncoder.encode(form.getPassword()));
         }
+
+        if (form.getDateOfBirth() != null) {
+            user.setDateOfBirth(form.getDateOfBirth());
+        }
+
         User updatedUser = userRepository.save(user);
         return new UserResponseDTO(updatedUser);
     }

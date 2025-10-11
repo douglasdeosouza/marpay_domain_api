@@ -8,6 +8,5 @@ import java.math.BigDecimal;
 public class AccountForm {
 
     private String name;
-    private Long userId;
     private BigDecimal initialBalance;
 }

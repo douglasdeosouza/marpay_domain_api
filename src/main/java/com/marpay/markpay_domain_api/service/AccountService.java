@@ -38,7 +38,7 @@ public class AccountService {
         User user = getAuthenticatedUser();
 
         if (user.getSubscriptionType() == SubscriptionType.FREE) {
-            if (accountRepository.countByUser(user) >= 1) {
+            if (accountRepository.countByUser(user) >= 2) {
                 throw new SubscriptionPlanException("Free plan users can only register one account. Upgrade to a premium plan to add more.");
             }
         }

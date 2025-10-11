@@ -31,7 +31,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CategoryControllerTest {
 
     private MockMvc mockMvc;
-
     private ObjectMapper objectMapper;
 
     @Mock
@@ -45,10 +44,10 @@ class CategoryControllerTest {
 
     @BeforeEach
     void setUp() {
+        this.objectMapper = new ObjectMapper();
         this.mockMvc = MockMvcBuilders.standaloneSetup(categoryController)
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .build();
-        this.objectMapper = new ObjectMapper();
 
         categoryForm = new CategoryForm();
         categoryForm.setName("Food");
@@ -73,7 +72,7 @@ class CategoryControllerTest {
 
     @Test
     void list_shouldReturnPageOfCategories() throws Exception {
-        Page<Category> categoryPage = new PageImpl<>(List.of(category)); // Corrected line
+        Page<Category> categoryPage = new PageImpl<>(List.of(category));
         when(categoryService.findAll(any())).thenReturn(categoryPage);
 
         mockMvc.perform(get("/categories"))
