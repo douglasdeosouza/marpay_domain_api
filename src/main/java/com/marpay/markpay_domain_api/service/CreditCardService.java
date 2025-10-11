@@ -7,6 +7,7 @@ import com.marpay.markpay_domain_api.domain.user.SubscriptionType;
 import com.marpay.markpay_domain_api.domain.user.User;
 import com.marpay.markpay_domain_api.exception.SubscriptionPlanException;
 import com.marpay.markpay_domain_api.repository.CreditCardRepository;
+import com.marpay.markpay_domain_api.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,9 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class CreditCardService {
 
     private final CreditCardRepository creditCardRepository;
+    private final UserRepository userRepository;
 
-    public CreditCardService(CreditCardRepository creditCardRepository) {
+    public CreditCardService(CreditCardRepository creditCardRepository, UserRepository userRepository) {
         this.creditCardRepository = creditCardRepository;
+        this.userRepository = userRepository;
     }
 
     private User getAuthenticatedUser() {
@@ -35,15 +38,18 @@ public class CreditCardService {
 
     @Transactional
     public CreditCardResponseDTO save(CreditCardForm form) {
-        User user = getAuthenticatedUser();
+        User authenticatedUser = getAuthenticatedUser();
 
-        if (user.getSubscriptionType() == SubscriptionType.FREE) {
-            if (creditCardRepository.countByUser(user) >= 1) {
+        if (authenticatedUser.getSubscriptionType() == SubscriptionType.FREE) {
+            if (creditCardRepository.countByUser(authenticatedUser) >= 1) {
                 throw new SubscriptionPlanException("Free plan users can only register one credit card. Upgrade to a premium plan to add more.");
             }
         }
 
-        CreditCard creditCard = new CreditCard(form, user);
+        User managedUser = userRepository.findById(authenticatedUser.getUserId())
+                .orElseThrow(() -> new EntityNotFoundException("Authenticated user not found in database"));
+
+        CreditCard creditCard = new CreditCard(form, managedUser);
         CreditCard savedCreditCard = creditCardRepository.save(creditCard);
         return new CreditCardResponseDTO(savedCreditCard);
     }
@@ -78,7 +84,6 @@ public class CreditCardService {
         creditCard.setExpiryMonth(form.getExpiryMonth());
         creditCard.setExpiryYear(form.getExpiryYear());
         creditCard.setInitialInvoiceValue(form.getInitialInvoiceValue());
-        // Note: currentInvoiceValue is not updated directly here. It should be updated by transactions.
 
         CreditCard updatedCreditCard = creditCardRepository.save(creditCard);
         return new CreditCardResponseDTO(updatedCreditCard);

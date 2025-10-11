@@ -3,6 +3,7 @@ package com.marpay.markpay_domain_api.controller;
 import com.marpay.markpay_domain_api.domain.transaction.TransactionForm;
 import com.marpay.markpay_domain_api.domain.transaction.TransactionResponseDTO;
 import com.marpay.markpay_domain_api.service.TransactionService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -10,13 +11,10 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/transactions")
+@RequiredArgsConstructor
 public class TransactionController {
 
     private final TransactionService transactionService;
-
-    public TransactionController(TransactionService transactionService) {
-        this.transactionService = transactionService;
-    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

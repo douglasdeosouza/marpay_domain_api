@@ -7,6 +7,7 @@ import com.marpay.markpay_domain_api.domain.user.SubscriptionType;
 import com.marpay.markpay_domain_api.domain.user.User;
 import com.marpay.markpay_domain_api.exception.SubscriptionPlanException;
 import com.marpay.markpay_domain_api.repository.AccountRepository;
+import com.marpay.markpay_domain_api.repository.UserRepository; // Import UserRepository
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,9 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountService {
 
     private final AccountRepository accountRepository;
+    private final UserRepository userRepository; // Add UserRepository
 
-    public AccountService(AccountRepository accountRepository) {
+    public AccountService(AccountRepository accountRepository, UserRepository userRepository) {
         this.accountRepository = accountRepository;
+        this.userRepository = userRepository;
     }
 
     private User getAuthenticatedUser() {
@@ -35,15 +38,19 @@ public class AccountService {
 
     @Transactional
     public AccountResponseDTO save(AccountForm form) {
-        User user = getAuthenticatedUser();
+        User authenticatedUser = getAuthenticatedUser();
 
-        if (user.getSubscriptionType() == SubscriptionType.FREE) {
-            if (accountRepository.countByUser(user) >= 2) {
+        if (authenticatedUser.getSubscriptionType() == SubscriptionType.FREE) {
+            if (accountRepository.countByUser(authenticatedUser) >= 1) {
                 throw new SubscriptionPlanException("Free plan users can only register one account. Upgrade to a premium plan to add more.");
             }
         }
 
-        Account account = new Account(form, user);
+        // Fetch a managed instance of the User entity
+        User managedUser = userRepository.findById(authenticatedUser.getUserId())
+                .orElseThrow(() -> new EntityNotFoundException("Authenticated user not found in database"));
+
+        Account account = new Account(form, managedUser);
         Account savedAccount = accountRepository.save(account);
         return new AccountResponseDTO(savedAccount);
     }
@@ -75,7 +82,6 @@ public class AccountService {
 
         account.setName(form.getName());
         account.setInitialBalance(form.getInitialBalance());
-        // Note: currentBalance is not updated directly here. It should be updated by transactions.
 
         Account updatedAccount = accountRepository.save(account);
         return new AccountResponseDTO(updatedAccount);
